@@ -1,0 +1,185 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+generator typescriptInterfaces {
+  provider          = "prisma-generator-typescript-interfaces"
+  output            = "../src/types/src/base/entities.ts"
+  prettier          = true
+  modelSuffix       = "Entity"
+  dateType          = "string"
+  bigIntType        = "number"
+  enumType          = "object"
+  optionalNullables = true
+}
+
+generator zod {
+  provider                         = "zod-prisma-types"
+  output                           = "../src/features/_global/domain/schemas/zod"
+  useMultipleFiles                 = true
+  createInputTypes                 = false
+  addInputTypeValidation           = false
+  validateWhereUniqueInput         = false
+  createOptionalDefaultValuesTypes = true
+  createPartialTypes               = true
+  writeNullishInModelTypes         = true
+}
+
+enum UserRole {
+  Owner
+  Admin
+  Cashier
+  Kitchen
+}
+
+enum OrderStatus {
+  Pending
+  InPreparation
+  Ready
+  Delivered
+  Cancelled
+}
+
+enum PaymentStatus {
+  Pending
+  Paid
+  Cancelled
+}
+
+enum PaymentMethod {
+  Cash
+  Card
+  Transfer
+  Other
+}
+
+/// Representa una cafetería o negocio (cliente del sistema)
+model Business {
+  id      String  @id @default(cuid())
+  name    String              // Nombre del negocio (ej: "Cafetería Central")
+  slug    String  @unique     // Identificador único para URLs o subdominios (ej: "cafeteria-central")
+  address String?             // Dirección física del negocio (opcional)
+  phone   String?             // Teléfono de contacto del negocio (opcional)
+
+  // Relation
+  user     User[]             // Usuarios que pertenecen a este negocio
+  category Category[]        // Categorías de productos del negocio
+  product  Product[]         // Productos del negocio
+  order    Order[]            // Pedidos realizados en el negocio
+
+  // common
+  deleted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Representa un usuario del sistema (trabajador del negocio)
+model User {
+  id       String   @id @default(cuid())
+  name     String                 // Nombre del usuario
+  email    String   @unique       // Correo electrónico único
+  password String                 // Contraseña encriptada
+  role     UserRole @default(Cashier) // Rol dentro del sistema
+
+  // Relation
+  business   Business @relation(fields: [businessId], references: [id]) // Negocio al que pertenece
+  businessId String                                                  // ID del negocio
+  order      Order[]                                                // Pedidos creados por el usuario
+
+  // common
+  deleted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Representa una categoría de productos (ej: cafés, pasteles)
+model Category {
+  id        String  @id @default(cuid())
+  name      String                 // Nombre de la categoría
+  sortOrder Int     @default(0)    // Orden para visualización en UI
+
+  // Relation
+  business   Business  @relation(fields: [businessId], references: [id]) // Negocio al que pertenece
+  businessId String                                                     // ID del negocio
+  product    Product[]                                                  // Productos asociados
+
+  // common
+  deleted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Representa un producto del menú
+model Product {
+  id          String  @id @default(cuid())
+  name        String           // Nombre del producto (ej: "Café Latte")
+  description String?          // Descripción opcional
+  price       Int              // Precio en pesos (sin decimales)
+  imageUrl    String?          // URL de imagen del producto
+  available   Boolean @default(true) // Indica si está disponible para venta
+
+  // Relation
+  business   Business @relation(fields: [businessId], references: [id]) // Negocio al que pertenece
+  businessId String
+  category   Category? @relation(fields: [categoryId], references: [id]) // Categoría del producto
+  categoryId String?
+  orderItem  OrderItem[] // Relación con los items de pedidos
+
+  // common
+  deleted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Representa un pedido realizado en el negocio
+model Order {
+  id            String        @id @default(cuid())
+  orderNumber   Int           // Número correlativo del pedido (por negocio)
+  customerName  String?       // Nombre del cliente (opcional)
+  observation   String?       // Observaciones generales del pedido
+  status        OrderStatus   @default(Pending) // Estado del pedido (cocina)
+  paymentStatus PaymentStatus @default(Pending) // Estado del pago
+  paymentMethod PaymentMethod?                // Método de pago
+  subtotal      Int           // Subtotal del pedido
+  discount      Int @default(0) // Descuento aplicado
+  total         Int           // Total final
+
+  // Relation
+  business   Business @relation(fields: [businessId], references: [id]) // Negocio del pedido
+  businessId String
+  createdBy   User   @relation(fields: [createdById], references: [id]) // Usuario que crea el pedido
+  createdById String
+  orderItem OrderItem[]
+
+  // common
+  deleted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Representa un producto dentro de un pedido (detalle del pedido)
+model OrderItem {
+  id          String @id @default(cuid())
+  productName String // Nombre del producto al momento de la venta (histórico)
+  unitPrice   Int    // Precio unitario al momento de la venta
+  quantity    Int    // Cantidad solicitada
+  total       Int    // Total del item (unitPrice * quantity)
+  observation String? // Observación específica (ej: "sin azúcar")
+
+  // Relation
+  order   Order  @relation(fields: [orderId], references: [id]) // Pedido al que pertenece
+  orderId String
+  product   Product @relation(fields: [productId], references: [id]) // Producto original
+  productId String
+
+  // common
+  deleted   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
